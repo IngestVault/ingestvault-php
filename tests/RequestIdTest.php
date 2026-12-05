@@ -45,6 +45,7 @@ final class RequestIdTest extends TestCase
         yield 'update a subscription' => [static fn(Client $client): object => $client->subscriptions->update(self::ID, 's1', ['description' => null]), self::subscriptionResponse()];
         yield 'rotate a signing secret' => [static fn(Client $client): object => $client->signingSecrets->rotate(self::ID), self::signingSecretResponse(201)];
         yield 'read the current organization' => [static fn(Client $client): object => $client->organization->current(), self::organizationResponse()];
+        yield 'read the current application' => [static fn(Client $client): object => $client->applications->current(), self::applicationResponse()];
     }
 
     public function test_every_signing_secret_listed_carries_the_request_id_of_the_answer(): void

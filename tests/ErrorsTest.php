@@ -7,6 +7,7 @@ namespace IngestVault\Tests;
 use GuzzleHttp\Psr7\Response;
 use IngestVault\Client;
 use IngestVault\Exception\ApiException;
+use IngestVault\Exception\ApplicationOverLimitException;
 use IngestVault\Exception\AuthenticationException;
 use IngestVault\Exception\IdempotencyConflictException;
 use IngestVault\Exception\IngestVaultException;
@@ -26,6 +27,8 @@ final class ErrorsTest extends TestCase
     private const UNPAID_DETAIL = 'This organization needs a plan. Choose a plan on its Billing page to activate it.';
 
     private const INACTIVE_MESSAGE = 'The organization is inactive. Choose a plan on the Billing page of the IngestVault console to activate it.';
+
+    private const OVER_LIMIT_DETAIL = "This application is beyond the organization's included and paid applications; delete applications, add extras or change the plan to use it again.";
 
     private function raised(Response $response): ApiException
     {
@@ -113,6 +116,36 @@ final class ErrorsTest extends TestCase
         $this->assertSame(self::INACTIVE_MESSAGE . ' (request ' . self::REQUEST_ID . ')', $e->getMessage());
     }
 
+    public function test_a_402_for_an_inactive_organization_is_not_taken_for_an_over_limit_application(): void
+    {
+        $e = $this->raised(self::problemResponse(402, 'organization_unpaid', self::UNPAID_DETAIL));
+
+        $this->assertSame(OrganizationInactiveException::class, $e::class);
+        $this->assertNotInstanceOf(ApplicationOverLimitException::class, $e);
+        $this->assertSame(self::INACTIVE_MESSAGE, $e->getMessage());
+    }
+
+    public function test_a_402_for_an_over_limit_application_raises_the_dedicated_error_with_the_api_message(): void
+    {
+        $e = $this->raised(self::problemResponse(402, 'application_over_limit', self::OVER_LIMIT_DETAIL, headers: ['Request-Id' => self::REQUEST_ID]));
+
+        $this->assertSame(ApplicationOverLimitException::class, $e::class);
+        $this->assertNotInstanceOf(OrganizationInactiveException::class, $e);
+        $this->assertSame(402, $e->status);
+        $this->assertSame('application_over_limit', $e->problemCode);
+        $this->assertSame(self::REQUEST_ID, $e->requestId);
+        $this->assertSame(self::OVER_LIMIT_DETAIL . ' (request ' . self::REQUEST_ID . ')', $e->getMessage());
+    }
+
+    public function test_a_402_for_an_over_limit_application_without_the_header_takes_the_request_id_from_the_problem_body(): void
+    {
+        $e = $this->raised(self::problemResponse(402, 'application_over_limit', self::OVER_LIMIT_DETAIL, ['request_id' => self::REQUEST_ID]));
+
+        $this->assertSame(ApplicationOverLimitException::class, $e::class);
+        $this->assertSame(self::REQUEST_ID, $e->requestId);
+        $this->assertSame(self::OVER_LIMIT_DETAIL . ' (request ' . self::REQUEST_ID . ')', $e->getMessage());
+    }
+
     public function test_a_402_with_another_code_raises_a_general_api_error(): void
     {
         $e = $this->raised(self::problemResponse(402, 'payment_required', 'A payment is required.'));
@@ -171,6 +204,7 @@ final class ErrorsTest extends TestCase
         yield 'authentication failure' => [401, 'unauthenticated', AuthenticationException::class];
         yield 'server error' => [500, 'internal_error', ServerException::class];
         yield 'organization inactive' => [402, 'organization_unpaid', OrganizationInactiveException::class];
+        yield 'application over limit' => [402, 'application_over_limit', ApplicationOverLimitException::class];
     }
 
     public function test_an_error_without_the_header_takes_the_request_id_from_the_problem_body(): void
@@ -396,6 +430,30 @@ final class ErrorsTest extends TestCase
     }
 
     /**
+     * @param \Closure(Client): mixed $call
+     */
+    #[DataProvider('sends')]
+    public function test_an_over_limit_application_on_a_send_raises_the_dedicated_error_after_one_try(\Closure $call): void
+    {
+        $client = $this->client([
+            self::problemResponse(402, 'application_over_limit', self::OVER_LIMIT_DETAIL, headers: ['Request-Id' => self::REQUEST_ID]),
+            new Response(503),
+            self::eventResponse(),
+        ], retries: 2);
+
+        try {
+            $call($client);
+            $this->fail('Expected an ApplicationOverLimitException.');
+        } catch (ApplicationOverLimitException $e) {
+            $this->assertSame(402, $e->status);
+            $this->assertSame('application_over_limit', $e->problemCode);
+            $this->assertSame(self::REQUEST_ID, $e->requestId);
+        }
+
+        $this->assertCount(1, $this->history);
+    }
+
+    /**
      * @return iterable<string, array{\Closure(Client): mixed}>
      */
     public static function sends(): iterable
@@ -454,6 +512,7 @@ final class ErrorsTest extends TestCase
         $event = static fn(Client $client): mixed => $client->events->get(self::ID);
         $delivery = static fn(Client $client): mixed => $client->deliveries->get(self::ID);
         $organization = static fn(Client $client): mixed => $client->organization->current();
+        $application = static fn(Client $client): mixed => $client->applications->current();
         $withoutPayload = self::eventSummary(['payload_state' => 'available', 'idempotent' => false]);
         $withAnUnreadableAttempt = self::deliveryWithAttempts(['attempts' => [$withoutId(self::attempt())]]);
 
@@ -467,6 +526,9 @@ final class ErrorsTest extends TestCase
         yield 'organization without an id' => [$organization, $json($withoutId(self::organization())), 'The API answered with HTTP 200 but the body is not an organization.'];
         yield 'organization without a state' => [$organization, $json(array_diff_key(self::organization(), ['state' => true])), 'The API answered with HTTP 200 but the body is not an organization.'];
         yield 'organization with a plan that is not a string' => [$organization, $json(self::organization(['plan' => 3])), 'The API answered with HTTP 200 but the body is not an organization.'];
+        yield 'html on the application' => [$application, clone $html, 'The API answered with HTTP 200 but the body is not an application.'];
+        yield 'application without an id' => [$application, $json($withoutId(self::application())), 'The API answered with HTTP 200 but the body is not an application.'];
+        yield 'application without a state' => [$application, $json(array_diff_key(self::application(), ['state' => true])), 'The API answered with HTTP 200 but the body is not an application.'];
         yield 'item without an id on signing secrets' => [$secrets, $json(['data' => [$withoutId(self::signingSecret())]]), "The API answered with HTTP 200 but the body is not the endpoint's signing secrets."];
     }
 

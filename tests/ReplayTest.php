@@ -10,6 +10,7 @@ use GuzzleHttp\Psr7\Response;
 use IngestVault\Client;
 use IngestVault\Event;
 use IngestVault\Exception\ApiException;
+use IngestVault\Exception\ApplicationOverLimitException;
 use IngestVault\Exception\OrganizationInactiveException;
 use IngestVault\Exception\QuotaExceededException;
 use IngestVault\Exception\RateLimitedException;
@@ -214,6 +215,10 @@ final class ReplayTest extends TestCase
             yield $name . ' of an inactive organization' => [
                 $replay, self::problemResponse(402, 'organization_unpaid', 'This organization needs a plan. Choose a plan on its Billing page to activate it.'),
                 OrganizationInactiveException::class, 402, 'organization_unpaid', [], null,
+            ];
+            yield $name . ' of an over-limit application' => [
+                $replay, self::problemResponse(402, 'application_over_limit', "This application is beyond the organization's included and paid applications; delete applications, add extras or change the plan to use it again."),
+                ApplicationOverLimitException::class, 402, 'application_over_limit', [], null,
             ];
         }
 

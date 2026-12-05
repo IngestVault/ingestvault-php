@@ -31,7 +31,7 @@ $client = new Client(
 
 An API key that is empty, or that contains spaces, control characters or anything outside plain ASCII (such as a trailing newline read from a file), throws an `InvalidArgumentException` before any request is made.
 
-`Client::VERSION` is the version of this client (`'0.7.0'`); every request sends it in the `User-Agent` header as `ingestvault-php/0.7.0`.
+`Client::VERSION` is the version of this client (`'0.8.0'`); every request sends it in the `User-Agent` header as `ingestvault-php/0.8.0`.
 
 ## Sending an event
 
@@ -94,7 +94,7 @@ $event = $client->events->send('order.cancelled', Payload::None, 'order-cancelle
 
 Sending the same type and payload again with the same key within 24 hours returns the original event, with `idempotent` set to `true`. The API compares the payload byte for byte, so a second send under the same key whose payload was built differently, with the members in another order, an integer that became a float or raw JSON with other whitespace, throws an `IdempotencyConflictException`. A retry of the same send is always safe: its body is fixed once and sent unchanged.
 
-Network failures and 5xx answers are retried, up to `retries` times, after a pause of 250 ms before the first retry and 500 ms before the second. Every retry sends the same key, so a retry never creates a second event. Nothing else is retried, a 402 for an inactive organization included. A 429 is thrown straight away with the wait time from `Retry-After`; the client never sleeps on it, so you decide when to try again.
+Network failures and 5xx answers are retried, up to `retries` times, after a pause of 250 ms before the first retry and 500 ms before the second. Every retry sends the same key, so a retry never creates a second event. Nothing else is retried, a 402 for an inactive organization or an application over the limit included. A 429 is thrown straight away with the wait time from `Retry-After`; the client never sleeps on it, so you decide when to try again.
 
 Replays carry a key too, generated unless you pass one, and are retried the same way, so a retried replay never creates a second event. Replays and sends share one key space: a key you used for a send must not be reused for a replay, nor the other way round.
 
@@ -355,7 +355,24 @@ $organization->plan;            // 'free', 'starter', 'pro', 'business' or 'cust
 $organization->unpaidReason;    // null while active; 'never_active' or 'lapsed' while inactive
 ```
 
-`current()` reads the organization the API key belongs to. It answers for an inactive organization too, while every other operation throws an `OrganizationInactiveException`. New values may be added to `state` and `unpaidReason`.
+`current()` reads the organization the API key belongs to. It answers for an inactive organization too, as does `$client->applications->current()`, while every other operation throws an `OrganizationInactiveException`. New values may be added to `state` and `unpaidReason`.
+
+## Applications
+
+An API key belongs to one application of the organization, and every operation it calls acts in that application.
+
+```php
+$application = $client->applications->current();
+
+$application->id;
+$application->name;
+$application->createdAt; // DateTimeImmutable
+$application->state;     // 'active', or 'over_limit' when the application is beyond the organization's included and paid applications
+```
+
+An application over the limit has its sends, its source URLs and its replays refused with an `ApplicationOverLimitException`, while reads and configuration keep working. It works again once the organization's number of applications fits its included and paid applications: delete applications, add extra applications or choose another plan, in the console. `current()` answers for an inactive organization too. New values may be added to `state`.
+
+`current()` is the only applications operation; the others are in the console.
 
 ## Lists
 
@@ -383,6 +400,7 @@ A request that fails throws an exception that extends `IngestVault\Exception\Ing
 
 ```php
 use IngestVault\Exception\ApiException;
+use IngestVault\Exception\ApplicationOverLimitException;
 use IngestVault\Exception\AuthenticationException;
 use IngestVault\Exception\IdempotencyConflictException;
 use IngestVault\Exception\NetworkException;
@@ -409,6 +427,8 @@ try {
     // 5xx or no answer, after the retries ran out
 } catch (OrganizationInactiveException $e) {
     // 402: the organization is inactive; choose a plan on the console's Billing page
+} catch (ApplicationOverLimitException $e) {
+    // 402: this application is beyond the organization's applications; see Applications
 } catch (ApiException $e) {
     $e->status;      // 403
     $e->problemCode; // a code this client does not know yet, or another
@@ -422,7 +442,9 @@ try {
 
 `problemCode` is `null` when an answer carries no problem document, for example an error page from a proxy. `requestId` is `null` for the same answers, and the message then carries no id.
 
-An `OrganizationInactiveException` is thrown by every operation except `current()` while the organization is inactive. It is never retried, since only choosing a plan in the console fixes it. Its message ends with the request id like any other.
+An `OrganizationInactiveException` is thrown by every operation except the two `current()` reads, of the organization and of the application, while the organization is inactive. It is never retried, since only choosing a plan in the console fixes it. Its message ends with the request id like any other.
+
+An `ApplicationOverLimitException` is thrown by sends and by both replays while the application is over the limit. It is never retried, carries the API's message and ends it with the request id like any other. An inactive organization still throws an `OrganizationInactiveException` first.
 
 A call the client cannot turn into a request fails with PHP's own exceptions before anything is sent: a payload that cannot be encoded as JSON throws a `JsonException`, and raw JSON text that is not valid JSON or a value that cannot be sent as a header, such as an idempotency key with a line break, throws an `InvalidArgumentException`.
 

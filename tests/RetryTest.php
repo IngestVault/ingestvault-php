@@ -234,6 +234,7 @@ final class RetryTest extends TestCase
         yield 'list deliveries' => [static fn(Client $client): mixed => $client->deliveries->list(status: 'failed'), static fn(): Response => self::pageResponse([self::delivery()], null)];
         yield 'get a delivery' => [static fn(Client $client): mixed => $client->deliveries->get($id), static fn(): Response => self::deliveryResponse()];
         yield 'read the current organization' => [static fn(Client $client): mixed => $client->organization->current(), static fn(): Response => self::organizationResponse()];
+        yield 'read the current application' => [static fn(Client $client): mixed => $client->applications->current(), static fn(): Response => self::applicationResponse()];
         yield 'list sources' => [static fn(Client $client): mixed => $client->sources->list(), static fn(): Response => self::pageResponse([self::source()], null)];
         yield 'get a source' => [static fn(Client $client): mixed => $client->sources->get($id), static fn(): Response => self::sourceResponse()];
         yield 'update a source' => [static fn(Client $client): mixed => $client->sources->update($id, ['enabled' => false]), static fn(): Response => self::sourceResponse()];

@@ -2,6 +2,18 @@
 
 All notable changes to this package are recorded here, newest first.
 
+## 0.8.0 - 2026-12-05
+
+### Added
+
+- `$client->applications` with `current()`, which reads the application the API key belongs to. It answers for an inactive organization too.
+- `Application`, with `id`, `name`, `createdAt`, `state` and `requestId`. `state` is `active`, or `over_limit` when the application is beyond the organization's included and paid applications.
+- `ApplicationOverLimitException`, thrown for a 402 with the code `application_over_limit`, which the API answers to sends and replays of an application over the limit. It is never retried. It carries the API's message and, like every other exception from the API, the `requestId`, ending its message with it.
+
+### Changed
+
+- A 402 with the code `application_over_limit` was a plain `ApiException` in earlier versions.
+
 ## 0.7.0 - 2026-10-21
 
 ### Added

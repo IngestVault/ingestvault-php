@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace IngestVault;
 
 use GuzzleHttp\ClientInterface;
+use IngestVault\Resource\Applications;
 use IngestVault\Resource\Deliveries;
 use IngestVault\Resource\Endpoints;
 use IngestVault\Resource\Events;
@@ -16,7 +17,7 @@ use IngestVault\Resource\Subscriptions;
 
 final class Client
 {
-    public const VERSION = '0.7.0';
+    public const VERSION = '0.8.0';
 
     public readonly Events $events;
 
@@ -33,6 +34,8 @@ final class Client
     public readonly Organization $organization;
 
     public readonly Sources $sources;
+
+    public readonly Applications $applications;
 
     public function __construct(
         #[\SensitiveParameter]
@@ -66,5 +69,6 @@ final class Client
         $this->deliveries = new Deliveries($transport);
         $this->organization = new Organization($transport);
         $this->sources = new Sources($transport);
+        $this->applications = new Applications($transport);
     }
 }

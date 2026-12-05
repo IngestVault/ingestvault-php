@@ -45,6 +45,7 @@ class ApiException extends IngestVaultException
             $code === 'rate_limited' => new RateLimitedException($message, $status, $code, $requestId, self::retryAfter($response)),
             $code === 'quota_exceeded' => new QuotaExceededException($message, $status, $code, $requestId, self::retryAfter($response)),
             $status === 402 && $code === 'organization_unpaid' => new OrganizationInactiveException(self::ORGANIZATION_INACTIVE, $status, $code, $requestId),
+            $status === 402 && $code === 'application_over_limit' => new ApplicationOverLimitException($message, $status, $code, $requestId),
             $code === 'idempotency_key_conflict' => new IdempotencyConflictException($message, $status, $code, $requestId),
             $status === 401 => new AuthenticationException($message, $status, $code, $requestId),
             $status === 413 => new PayloadTooLargeException($message, $status, $code, $requestId),

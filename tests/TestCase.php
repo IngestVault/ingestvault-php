@@ -129,6 +129,14 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
     }
 
     /**
+     * @param array<string, mixed> $overrides
+     */
+    protected static function applicationResponse(int $status = 200, array $overrides = []): Response
+    {
+        return self::jsonResponse($status, self::application($overrides));
+    }
+
+    /**
      * @param list<array<string, mixed>> $items
      */
     protected static function pageResponse(array $items, ?string $nextCursor): Response
@@ -310,6 +318,20 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
             'notification_email' => 'ops@acme.example',
             'created_at' => '2026-09-01T10:00:00Z',
             'payloads_visible' => false,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $overrides
+     * @return array<string, mixed>
+     */
+    protected static function application(array $overrides = []): array
+    {
+        return $overrides + [
+            'id' => '0199b2c4-9999-7a3b-9c4d-5e6f7a8b9c09',
+            'name' => 'Default',
+            'state' => 'active',
+            'created_at' => '2026-09-01T10:00:00Z',
         ];
     }
 
